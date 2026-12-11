@@ -1,4 +1,5 @@
 const OK: Record<string, string> = {
+  whatsapp: "Listo: recordatorio automático por WhatsApp actualizado.",
   sucursal: "Sucursal guardada.",
   "prueba-borrado": "Borrado.",
   "prueba-limpia": "Datos de prueba borrados. La app del dueño quedó limpia.",

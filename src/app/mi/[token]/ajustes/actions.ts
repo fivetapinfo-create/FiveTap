@@ -36,3 +36,13 @@ export async function undoCancel(f: FormData) {
   revalidatePath(`/mi/${token}/ajustes`);
   redirect(`/mi/${token}/ajustes?ok=sigue#suscripcion`);
 }
+
+/** The owner turns the automatic WhatsApp payment reminders on or off. */
+export async function setOwnerAutoWhatsapp(f: FormData) {
+  const token = String(f.get("token") ?? "");
+  const b = await businessByOwnerToken(token);
+  if (!b || (await accessRole(b)) !== "owner") redirect("/");
+  await db().from("businesses").update({ auto_whatsapp: f.get("on") === "1" }).eq("id", b.id);
+  revalidatePath(`/mi/${token}/ajustes`);
+  redirect(`/mi/${token}/ajustes?ok=whatsapp#recordatorios`);
+}

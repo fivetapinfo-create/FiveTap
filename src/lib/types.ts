@@ -1,6 +1,8 @@
 export type BusinessStatus = "trial" | "active" | "paused" | "canceled";
 
 export type Business = {
+  /** Automatic WhatsApp payment reminders (on unless the owner or the founder turns them off). */
+  auto_whatsapp?: boolean;
   /** Optional modules (orders, reservations); a missing key means the plan decides. */
   modules?: Record<string, unknown> | null;
   id: string;

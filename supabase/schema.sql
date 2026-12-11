@@ -930,3 +930,20 @@ create index if not exists loyalty_visit_codes_card_idx on public.loyalty_visit_
 create index if not exists push_subscriptions_card_idx on public.push_subscriptions (card_id);
 create index if not exists signups_business_idx on public.signups (business_id);
 create index if not exists businesses_plan_key_idx on public.businesses (plan_key);
+
+-- ---------- Automatic payment reminders by WhatsApp (Meta Cloud API) ----------
+-- Each business can turn them off (the owner from Fivetap Business, the founder from Cobros).
+alter table businesses add column if not exists auto_whatsapp boolean not null default true;
+-- One row per reminder sent: the unique key stops the daily job from sending the same one twice.
+create table if not exists whatsapp_log (
+  id          uuid primary key default gen_random_uuid(),
+  key         text not null unique,
+  business_id uuid references businesses (id) on delete cascade,
+  to_phone    text,
+  kind        text not null default 'payment_reminder',
+  status      text not null check (status in ('sending', 'sent', 'failed')),
+  detail      text,
+  created_at  timestamptz not null default now()
+);
+create index if not exists whatsapp_log_biz_idx on whatsapp_log (business_id, created_at desc);
+alter table whatsapp_log enable row level security;

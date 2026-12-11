@@ -8,6 +8,9 @@ import { CLAIM_METHOD, pendingClaims } from "@/lib/claims";
 import { dateTime } from "../format";
 import { Flash } from "../Flash";
 import { usd } from "../format";
+import { db } from "@/lib/supabase";
+import { whatsappMissing, whatsappReminderReady } from "@/lib/whatsapp";
+import { setAutoWhatsapp } from "./whatsapp";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +32,16 @@ export default async function Collections({ searchParams }: { searchParams: Prom
   const owed = (k: BillingKind[]) => rows.filter((r) => k.includes(r.billing.kind));
   const sum = (list: typeof rows) => list.reduce((n, r) => n + Number(r.billing.charge?.amount ?? 0), 0);
   const unpaid = owed(["late", "suspended"]);
+  // Automatic WhatsApp reminders: who has them on, and the last ones sent.
+  const ready = whatsappReminderReady();
+  const missing = whatsappMissing();
+  const monthly = rows.filter((r) => r.business.mode === "full" && r.business.status !== "canceled" && Number(r.business.monthly_fee) > 0);
+  const [autoRes, logRes] = await Promise.all([
+    monthly.length ? db().from("businesses").select("id, auto_whatsapp, billing_phone, manager_phone").in("id", monthly.map((r) => r.business.id)) : Promise.resolve({ data: [] }),
+    db().from("whatsapp_log").select("created_at, status, detail, to_phone, business_id").order("created_at", { ascending: false }).limit(10),
+  ]);
+  const autoOf = new Map(((autoRes.data ?? []) as { id: string; auto_whatsapp: boolean; billing_phone: string | null; manager_phone: string | null }[]).map((x) => [x.id, x]));
+  const nameOf = new Map(rows.map((r) => [r.business.id, r.business.name]));
 
   return (
     <main className="container admin-main">
@@ -39,6 +52,69 @@ export default async function Collections({ searchParams }: { searchParams: Prom
         </div>
       </div>
       <Flash ok={sp.ok} error={sp.error} />
+
+      {/* Automatic WhatsApp payment reminders: on/off per business, status and what went out. */}
+      <section className="panel" id="whatsapp-auto">
+        <div className="panel-head">
+          <h2>Recordatorios automáticos por WhatsApp</h2>
+          <span className={`chip ${ready ? "ok" : "warn"}`}>{ready ? "Activo" : "Falta conectar WhatsApp"}</span>
+        </div>
+        <div className="msg">
+          {ready ? (
+            <p>Salen solos desde el WhatsApp de Fivetap: <b>3 días antes</b> del pago, <b>el día del pago</b>, al <b>3.er día de atraso</b> y <b>cada semana</b> si las placas están pausadas. Llegan al WhatsApp de cobros del negocio (o al del encargado si no hay otro). En Fivetap Business también le llega el aviso a su celular.</p>
+          ) : (
+            <>
+              <p>Ya está todo listo en Fivetap; solo falta conectar tu cuenta de <b>WhatsApp Business de Meta</b> para que salgan solos. Mientras tanto, usa el botón <b>WhatsApp</b> de cada negocio abajo (abre el mensaje escrito y tú tocas Enviar), y Fivetap Business sigue enviando el aviso al celular del dueño.</p>
+              <details>
+                <summary>Cómo activarlo (una sola vez)</summary>
+                <ol style={{ margin: "8px 0", paddingLeft: 20, display: "grid", gap: 6 }}>
+                  <li>En <b>business.facebook.com</b> → WhatsApp Manager, agrega el número de Fivetap (uno que no tenga WhatsApp personal).</li>
+                  <li>Crea la plantilla <b>recordatorio_pago</b> (categoría Utilidad, español) con este texto: <span className="code">Hola {"{{1}}"}, te escribe Fivetap. Te recordamos tu {"{{2}}"} de {"{{3}}"}, con fecha {"{{4}}"}. Puedes pagar por Yappy, transferencia o efectivo aquí: {"{{5}}"}. ¡Gracias!</span></li>
+                  <li>Cuando Meta la apruebe, agrega en Vercel → Settings → Environment Variables: {missing.map((m, i) => <span key={m}>{i ? ", " : ""}<b>{m}</b></span>)}.</li>
+                  <li>Vuelve a publicar y aquí dirá <b>Activo</b>.</li>
+                </ol>
+              </details>
+            </>
+          )}
+        </div>
+        {monthly.length > 0 && (
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Negocio</th><th>WhatsApp de cobro</th><th className="right">Automático</th></tr></thead>
+              <tbody>
+                {monthly.map((r) => {
+                  const a = autoOf.get(r.business.id);
+                  const on = a?.auto_whatsapp !== false;
+                  const phone = a?.billing_phone || a?.manager_phone;
+                  return (
+                    <tr key={r.business.id}>
+                      <td><Link href={`/admin/b/${r.business.id}`}>{r.business.name}</Link></td>
+                      <td className="num">{phone ?? <span className="muted">Falta el número</span>}</td>
+                      <td className="right">
+                        <form action={setAutoWhatsapp} style={{ display: "inline" }}>
+                          <input type="hidden" name="business_id" value={r.business.id} />
+                          <input type="hidden" name="on" value={on ? "0" : "1"} />
+                          <button className={`btn btn-sm ${on ? "btn-dark" : "btn-ghost"}`} type="submit" aria-pressed={on}>{on ? "Encendido" : "Apagado"}</button>
+                        </form>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {(logRes.data ?? []).length > 0 && (
+          <details className="msg">
+            <summary>Últimos enviados</summary>
+            <ul style={{ margin: "8px 0 0", paddingLeft: 18, display: "grid", gap: 4, fontSize: 14 }}>
+              {((logRes.data ?? []) as { created_at: string; status: string; detail: string | null; business_id: string | null }[]).map((l) => (
+                <li key={l.created_at + (l.business_id ?? "")}>{dateTime(l.created_at)} · {nameOf.get(l.business_id ?? "") ?? "Negocio"} · {l.status === "sent" ? "Enviado ✓" : l.status === "failed" ? `No se envió: ${l.detail ?? ""}` : "Enviando"}</li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </section>
 
       <section className="panel" id="por-confirmar">
         <div className="panel-head">

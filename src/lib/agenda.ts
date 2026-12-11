@@ -30,6 +30,8 @@ export type Task = {
   webPaymentId?: string;
   /** Notification for whoever pays, sent by the daily cron to their FiveTap app. */
   push?: { title: string; body: string; url: string };
+  /** Automatic WhatsApp payment reminder (Meta template), sent by the daily cron on the push days. */
+  remind?: { phone: string; name: string; what: string; amount: string; due: string; link: string };
 };
 
 const DAY = 86_400_000;
@@ -390,6 +392,7 @@ export async function agenda(from: string, to: string): Promise<Task[]> {
                 : `${hi}, te escribe FiveTap. Hoy toca renovar ${renewalWhat(plaques)}: ${money(amount)}. Puedes pagar en efectivo, por Yappy o transferencia (datos aquí: ${payLink(b.name)}) o desde tu app, en Renovar. ¡Gracias!`),
         due,
         push: ownerPush,
+        remind: ownerPush && !auto && to.phone ? { phone: to.phone, name: (to.name ?? "").split(" ")[0] || b.name, what: `${label} de Fivetap (${b.name})`, amount: money(amount), due: human(due), link: payLink(b.name) } : undefined,
       });
     }
     // Friendly reminder three days before (the contract promises it for manual payments).
@@ -405,6 +408,7 @@ export async function agenda(from: string, to: string): Promise<Task[]> {
         whatsapp: wa(to.phone, `${hi}, te escribe FiveTap. Te recuerdo que el ${human(due)} toca renovar ${renewalWhat(plaques)}: ${money(amount)}. Puedes pagar en efectivo, por Yappy o transferencia (datos aquí: ${payLink(b.name)}) o desde tu app, en Renovar. ¡Que tengas un excelente día!`),
         due,
         push: { title: `Recordatorio · ${b.name}`, body: `${cap(renewalWhat(plaques))} vence el ${human(due)}: ${money(amount)}. Toca para renovar por efectivo, Yappy o transferencia.`, url: pay },
+        remind: to.phone ? { phone: to.phone, name: (to.name ?? "").split(" ")[0] || b.name, what: `${label} de Fivetap (${b.name})`, amount: money(amount), due: human(due), link: payLink(b.name) } : undefined,
       });
     }
   }

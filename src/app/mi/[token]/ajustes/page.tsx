@@ -17,7 +17,7 @@ import { SITE_URL, salesWhatsAppUrl } from "@/lib/site";
 import { methodName } from "@/lib/receipts";
 import { renewManagerCode } from "../actions";
 import { accessCodes } from "@/lib/access";
-import { requestCancel, undoCancel } from "./actions";
+import { requestCancel, setOwnerAutoWhatsapp, undoCancel } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +70,7 @@ export default async function OwnerSettings({ params, searchParams }: Props) {
         </div>
 
         {sp.ok === "cancelado" && <p className="alert alert-ok" role="status">Recibimos tu solicitud. No se te volverá a cobrar y te escribiremos para coordinar el retiro de las placas.</p>}
+        {sp.ok === "whatsapp" && <p className="alert alert-ok" role="status">Listo: guardamos tu preferencia de recordatorios por WhatsApp.</p>}
         {sp.ok === "sigue" && <p className="alert alert-ok" role="status">¡Qué bueno que sigues con nosotros! Tu plan continúa igual.</p>}
         {sp.ok === "codigo" && <p className="alert alert-ok" role="status">Listo: el gerente tiene un código nuevo. Envíaselo; el anterior ya no funciona.</p>}
         {sp.error && <p className="alert alert-error" role="alert">{sp.error === "motivo" ? "Elige un motivo para continuar." : "No se pudo guardar. Inténtalo otra vez."}</p>}
@@ -191,6 +192,21 @@ export default async function OwnerSettings({ params, searchParams }: Props) {
             )
           )}
         </section>
+        )}
+
+        {role === "owner" && b.mode === "full" && Number(b.monthly_fee) > 0 && (
+          <section className="panel" id="recordatorios">
+            <div className="panel-head"><h2>Recordatorios de pago</h2></div>
+            <div className="msg">
+              <p>Te avisamos <b>3 días antes</b> y <b>el día de tu pago</b> con una notificación en este celular{b.auto_whatsapp !== false ? <> y un mensaje de WhatsApp al <b className="num">{formatPhone(b.billing_phone || b.manager_phone || "")}</b></> : null}.</p>
+              <form action={setOwnerAutoWhatsapp}>
+                <input type="hidden" name="token" value={token} />
+                <input type="hidden" name="on" value={b.auto_whatsapp !== false ? "0" : "1"} />
+                <SubmitButton className="btn btn-ghost btn-sm" pending="Guardando…">{b.auto_whatsapp !== false ? "No quiero recordatorios por WhatsApp" : "Sí, quiero recordatorios por WhatsApp"}</SubmitButton>
+              </form>
+              <small className="muted">¿Cambió el número? Escríbenos desde Soporte y lo actualizamos.</small>
+            </div>
+          </section>
         )}
 
         <section className="panel">

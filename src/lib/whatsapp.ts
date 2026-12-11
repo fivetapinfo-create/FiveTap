@@ -11,8 +11,25 @@ import "server-only";
 export const whatsappApiReady = () =>
   Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID && process.env.WHATSAPP_RECEIPT_TEMPLATE);
 
+/**
+ * Automatic payment reminders: the same Meta account plus an approved template named in
+ * WHATSAPP_REMINDER_TEMPLATE, with 5 body variables: {{1}} name, {{2}} what is due
+ * (e.g. "la mensualidad de Fivetap"), {{3}} amount, {{4}} due date, {{5}} payment link.
+ */
+export const whatsappReminderReady = () =>
+  Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID && process.env.WHATSAPP_REMINDER_TEMPLATE);
+
+/** What is missing to send automatically, in plain words (for the founder's panel). */
+export function whatsappMissing(): string[] {
+  const m: string[] = [];
+  if (!process.env.WHATSAPP_TOKEN) m.push("WHATSAPP_TOKEN (token permanente de la app de Meta)");
+  if (!process.env.WHATSAPP_PHONE_NUMBER_ID) m.push("WHATSAPP_PHONE_NUMBER_ID (ID del número de WhatsApp Business)");
+  if (!process.env.WHATSAPP_REMINDER_TEMPLATE) m.push("WHATSAPP_REMINDER_TEMPLATE (nombre de la plantilla aprobada)");
+  return m;
+}
+
 /** Panamá numbers are saved as digits with the country code (507…). */
-export async function sendWhatsAppTemplate(to: string, params: string[]): Promise<{ status: "sent" | "failed"; detail: string }> {
+export async function sendWhatsAppTemplate(to: string, params: string[], template = process.env.WHATSAPP_RECEIPT_TEMPLATE): Promise<{ status: "sent" | "failed"; detail: string }> {
   const token = process.env.WHATSAPP_TOKEN!;
   const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID!;
   try {
@@ -24,7 +41,7 @@ export async function sendWhatsAppTemplate(to: string, params: string[]): Promis
         to,
         type: "template",
         template: {
-          name: process.env.WHATSAPP_RECEIPT_TEMPLATE,
+          name: template,
           language: { code: process.env.WHATSAPP_TEMPLATE_LANG || "es" },
           components: [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }],
         },

@@ -1,3 +1,4 @@
+import { sendWhatsAppTemplate, whatsappReminderReady } from "@/lib/whatsapp";
 import { RETENTION } from "@/lib/legal";
 import { safeEqual } from "@/lib/admin-session";
 import { addDays, agenda, billingAll, cheerOfTheWeek, renewalWhat, todayPanama } from "@/lib/agenda";
@@ -37,7 +38,7 @@ export async function GET(req: Request) {
 
   const today = todayPanama();
   const yesterday = shift(today, -1);
-  const sent = { founder: 0, payments: 0, mornings: 0, months: 0, counts: 0 };
+  const sent = { founder: 0, payments: 0, mornings: 0, months: 0, counts: 0, whatsapp: 0 };
 
   const [tasks, billing] = await Promise.all([agenda(today, today), billingAll(today)]);
   const open = billing.filter((r) => r.business.status === "trial" || r.business.status === "active");
@@ -92,6 +93,28 @@ export async function GET(req: Request) {
       // Payment notices open the renewal screen inside FiveTap Business.
       url: t.push.url.startsWith("/pagar") ? `/mi/${tokenOf.get(t.businessId)}/renovar` : t.push.url || `/mi/${tokenOf.get(t.businessId)}`,
     });
+  }
+
+  // 2a. Automatic WhatsApp payment reminders (Meta Cloud API), the same days as the app notice:
+  // 3 days before, the due day, day 3 late and weekly while paused. Only when the Meta account
+  // and its approved template are configured, and only for businesses that keep them on.
+  // The unique key in whatsapp_log stops a second send of the same reminder.
+  if (whatsappReminderReady()) {
+    const due = tasks.filter((t) => t.remind && t.push && t.businessId && tokenOf.has(t.businessId));
+    const ids = [...new Set(due.map((t) => t.businessId!))];
+    const off = new Set(ids.length ? ((await db().from("businesses").select("id").in("id", ids).eq("auto_whatsapp", false)).data ?? []).map((x: { id: string }) => x.id) : []);
+    for (const t of due) {
+      if (off.has(t.businessId!)) continue;
+      const r = t.remind!;
+      const to = r.phone.replace(/\D/g, "");
+      if (to.length < 8) continue;
+      const key = `wa-${t.id}-${today}`;
+      const { error: dup } = await db().from("whatsapp_log").insert({ key, business_id: t.businessId, to_phone: to, status: "sending" });
+      if (dup) continue; // already sent (or being sent) today
+      const res = await sendWhatsAppTemplate(to, [r.name, r.what, r.amount, r.due, r.link], process.env.WHATSAPP_REMINDER_TEMPLATE);
+      await db().from("whatsapp_log").update({ status: res.status, detail: res.detail.slice(0, 300) }).eq("key", key);
+      if (res.status === "sent") sent.whatsapp++;
+    }
   }
 
   // 2b. The day before a manual payment is due: "your plan expires tomorrow", with Renovar.
