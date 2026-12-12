@@ -107,6 +107,12 @@ export function ScrollFx() {
         const r = el.getBoundingClientRect();
         if (r.top < vh && r.bottom > 0) { el.classList.add("fx-in"); io.unobserve(el); }
       });
+      // Numbers already on screen keep their value: changing their text this early can collide
+      // with React still hydrating a streamed part of the page. Only numbers scrolled to count up.
+      document.querySelectorAll<HTMLElement>(COUNT).forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.top < vh && r.bottom > 0) { el.dataset.fxCount = "1"; io.unobserve(el); }
+      });
       // New content after a refresh or an action is rendered by React on the client: safe to tag.
       mo.observe(document.body, { childList: true, subtree: true });
     };
