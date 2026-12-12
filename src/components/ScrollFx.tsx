@@ -88,16 +88,32 @@ export function ScrollFx() {
       });
       document.querySelectorAll<HTMLElement>(".fx-stack > .msg").forEach((el, i) => el.style.setProperty("--fx-i", String(Math.min(i, 6))));
     };
-    tag();
-
-    // New content after a refresh or an action: tag it too (debounced).
+    // Never touch the page while React is still hydrating it (streamed pages hydrate after this
+    // effect runs): changing classes or numbers before that makes React throw the page away and
+    // draw it again. So the first pass waits for the page to finish loading, plus a frame.
+    // Whatever is already on screen then simply stays as it is (no flash); the rest animates in.
     let timer = 0;
+    let started = false;
     const mo = new MutationObserver(() => {
       clearTimeout(timer);
       timer = window.setTimeout(tag, 80);
     });
-    // The whole body: a loading screen may be swapped for the page after this runs.
-    mo.observe(document.body, { childList: true, subtree: true });
+    const begin = () => {
+      if (started) return;
+      started = true;
+      const vh = window.innerHeight;
+      tag();
+      document.querySelectorAll<HTMLElement>("[data-fx]:not(.fx-in)").forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.top < vh && r.bottom > 0) { el.classList.add("fx-in"); io.unobserve(el); }
+      });
+      // New content after a refresh or an action is rendered by React on the client: safe to tag.
+      mo.observe(document.body, { childList: true, subtree: true });
+    };
+    let startTimer = 0;
+    const schedule = () => { startTimer = window.setTimeout(() => requestAnimationFrame(begin), 150); };
+    if (document.readyState === "complete") schedule();
+    else window.addEventListener("load", schedule, { once: true });
 
     // Zoom out + shrinking header: one cheap scroll handler, at most once per frame.
     let raf = 0;
@@ -122,6 +138,8 @@ export function ScrollFx() {
     window.addEventListener("scroll", settle, { passive: true });
 
     return () => {
+      clearTimeout(startTimer);
+      window.removeEventListener("load", schedule);
       io.disconnect();
       mo.disconnect();
       clearTimeout(timer);
