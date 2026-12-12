@@ -6,6 +6,9 @@ import { BusinessLogo } from "@/components/BusinessLogo";
 import { ClubPanel } from "@/components/ClubPanel";
 import { CopyButton } from "@/components/CopyButton";
 import { LinksHub } from "@/components/LinksHub";
+import { NoticeComposer } from "@/components/NoticeComposer";
+import { noticeTemplates, noticesFor } from "@/lib/notices";
+import { sendNoticeAction } from "./avisos";
 import { linkGroups } from "@/lib/links";
 import { MessageActions } from "@/components/MessageActions";
 import { SubmitButton } from "@/components/SubmitButton";
@@ -43,7 +46,7 @@ import { teamPeriod, teamRanking } from "@/lib/team";
 import { Flash } from "../../Flash";
 import { STATUS_LABEL, dateTime, pct, usd } from "../../format";
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string; r?: string; equipo?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string; r?: string; equipo?: string; p?: string }> };
 
 
 export default async function BusinessPage({ params, searchParams }: Props) {
@@ -91,6 +94,7 @@ export default async function BusinessPage({ params, searchParams }: Props) {
     .map((x) => ({ ...x, href: `https://wa.me/${x.phone}?text=${encodeURIComponent(access(x.name, x.rol))}`, codeHref: `https://wa.me/${x.phone}?text=${encodeURIComponent(codeText(x.name, x.rol))}` }));
   const isNew = sp.ok === "creado" || !stats?.scans_30d;
   const billing = billingState(b, payments);
+  const sentNotices = await noticesFor(b.id, { limit: 8 });
   const plan = planLabel(b, billing.charge, tags.filter((t) => t.active).length, plans);
   const currentPlan = planOf(b, plans);
   // Older plaques have no kind: a waiter-like name means a waiter card.
@@ -140,6 +144,24 @@ export default async function BusinessPage({ params, searchParams }: Props) {
           </div>
         </div>
       </div>
+
+      {/* Notices to the business's app: payment reminders with its own name and amount, or a free message. */}
+      <section className="panel" id="aviso">
+        <div className="panel-head">
+          <h2>Enviar aviso a su app</h2>
+          <span className="muted">Le llega a Fivetap Business y como notificación al celular del dueño</span>
+        </div>
+        {sp.ok === "aviso" && <p className="alert alert-ok" style={{ margin: "0 16px" }}>Aviso enviado a su app.{Number(sp.p ?? 0) > 0 ? ` También llegó como notificación a ${sp.p} ${Number(sp.p) === 1 ? "celular" : "celulares"}.` : " No tiene notificaciones activas en su celular: lo verá al abrir la app."}</p>}
+        <NoticeComposer businessId={b.id} templates={noticeTemplates(b, billing)} action={sendNoticeAction} />
+        {sentNotices.length > 0 && (
+          <details className="msg">
+            <summary>Últimos avisos enviados ({sentNotices.length})</summary>
+            <ul style={{ margin: "8px 0 0", paddingLeft: 18, display: "grid", gap: 4, fontSize: 14 }}>
+              {sentNotices.map((n) => <li key={n.id}>{dateTime(n.created_at)} · <b>{n.title}</b>{n.read_at ? " · visto ✓" : " · sin ver"}</li>)}
+            </ul>
+          </details>
+        )}
+      </section>
 
       {/* Links hub: every link of this business in one place, with Copy · Share · Open, and quick creation. */}
       <section className="panel" id="enlaces">
@@ -349,6 +371,7 @@ export default async function BusinessPage({ params, searchParams }: Props) {
         <a href="#pagos">Pagos</a>
         <a href="#resenas">Reseñas</a>
         <a href="#permisos">Permisos</a>
+        <a href="#aviso">Aviso</a>
         <a href="#enlaces">Enlaces</a>
         <a href="#meseros-panel">Meseros</a>
         <a href="#app">Accesos</a>

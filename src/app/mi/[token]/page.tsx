@@ -23,7 +23,8 @@ import { branchStats } from "@/lib/branch-stats";
 import { addDays, billingState, human, nextCharge, planLabel, renewalWhat, todayPanama } from "@/lib/agenda";
 import { after } from "next/server";
 import { businessByOwnerToken, businessDetail, contactsFor, markRead, reportData, reviewSnapshots } from "@/lib/data";
-import { setMessageResolved } from "./actions";
+import { readNotice, setMessageResolved } from "./actions";
+import { noticesFor } from "@/lib/notices";
 import { moduleOn, newOrdersCount } from "@/lib/orders";
 import { reservationGlance } from "@/lib/reservations";
 import { presetFor } from "@/lib/presets";
@@ -63,6 +64,8 @@ export default async function OwnerPage({ params, searchParams }: Props) {
   if (!b) notFound();
   const role = await accessRole(b);
   if (!role) return <AccessGate b={b} token={token} error={sp.acceso} install={sp.instalar === "1"} />;
+  // Messages the founder sent to this business (payment reminders, notices), unread first.
+  const notices = role ? await noticesFor(b.id, { unreadOnly: true, limit: 3 }) : [];
   // Everything at once: one round trip after finding the venue.
   const [d, contacts, snapshots, report, branchData] = await Promise.all([
     businessDetail(b.id), contactsFor(b.id), reviewSnapshots(b.id), reportData(b.id),
@@ -153,6 +156,21 @@ export default async function OwnerPage({ params, searchParams }: Props) {
         </div>
 
         {/* 1. Only what needs you now. */}
+        {notices.map((n) => (
+          <div key={n.id} className="alert alert-warn glance-alert notice-card" role="status">
+            <span className="notice-tag">Mensaje de Fivetap</span>
+            <b>{n.title}</b>
+            <span>{n.body}</span>
+            <div className="row msg-actions">
+              <form action={readNotice}>
+                <input type="hidden" name="token" value={token} />
+                <input type="hidden" name="notice_id" value={n.id} />
+                <button className="btn btn-ghost btn-sm" type="submit">Entendido</button>
+              </form>
+              {n.kind === "billing" && role === "owner" && <Link className="btn btn-dark btn-sm" href={`/mi/${token}/renovar`}>Renovar</Link>}
+            </div>
+          </div>
+        ))}
         {answered > 0 && (
           <Link className="alert alert-warn glance-alert" href={`/mi/${token}/soporte`}>
             FiveTap respondió {answered === 1 ? "tu solicitud" : `${answered} solicitudes`} de soporte. Ver respuesta →

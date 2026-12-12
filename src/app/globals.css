@@ -2289,3 +2289,10 @@ html.sheet-open { overflow: hidden; }
 .lk-quick { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 4px; align-items: center; }
 .lk-quick form { display: flex; gap: 6px; align-items: center; }
 .lk-quick .input { min-height: 38px; padding: 6px 12px; width: 150px; }
+
+/* A notice from Fivetap on the Business home (payment reminder or message). */
+.notice-card { display: grid; gap: 4px; }
+.notice-card .notice-tag { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.75; }
+.notice-card b { font-size: 16px; }
+.notice-card .msg-actions { margin-top: 6px; }
+.notice-form { display: grid; gap: 12px; padding: 12px 16px 16px; }

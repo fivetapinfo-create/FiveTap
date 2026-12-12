@@ -195,6 +195,7 @@ export default async function Collections({ searchParams }: { searchParams: Prom
                         <td>
                           <div className="row" style={{ justifyContent: "flex-end" }}>
                             {phone && kind !== "ok" && <a className="btn btn-ghost btn-sm" href={`https://wa.me/${phone}?text=${encodeURIComponent(text)}`}>WhatsApp</a>}
+                            {b.mode === "full" && <Link className="btn btn-ghost btn-sm" href={`/admin/b/${b.id}#aviso`}>Avisar en su app</Link>}
                             {(kind === "late" || kind === "suspended") && (
                               <form action={extendGrace}>
                                 <input type="hidden" name="business_id" value={b.id} />

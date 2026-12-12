@@ -947,3 +947,17 @@ create table if not exists whatsapp_log (
 );
 create index if not exists whatsapp_log_biz_idx on whatsapp_log (business_id, created_at desc);
 alter table whatsapp_log enable row level security;
+
+-- ---------- Notices from Fivetap to a business's app (e.g. monthly payment reminders) ----------
+create table if not exists owner_notices (
+  id          uuid primary key default gen_random_uuid(),
+  business_id uuid not null references businesses (id) on delete cascade,
+  kind        text not null default 'billing' check (kind in ('billing', 'general')),
+  title       text not null check (char_length(title) between 1 and 80),
+  body        text not null check (char_length(body) between 1 and 600),
+  pushed      int not null default 0,
+  read_at     timestamptz,
+  created_at  timestamptz not null default now()
+);
+create index if not exists owner_notices_biz_idx on owner_notices (business_id, created_at desc);
+alter table owner_notices enable row level security;

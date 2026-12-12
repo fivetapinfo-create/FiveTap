@@ -293,3 +293,14 @@ export async function removeClubMember(f: FormData) {
   revalidatePath(`/mi/${token}/clientes`);
   redirect(`/mi/${token}/clientes?ok=baja`);
 }
+
+/** The owner or manager marks a notice from Fivetap as read. */
+export async function readNotice(f: FormData) {
+  const token = String(f.get("token") ?? "");
+  const id = String(f.get("notice_id") ?? "");
+  const b = await businessByOwnerToken(token);
+  if (!b || !(await accessRole(b))) redirect("/");
+  if (/^[0-9a-f-]{36}$/i.test(id)) await db().from("owner_notices").update({ read_at: new Date().toISOString() }).eq("id", id).eq("business_id", b.id);
+  revalidatePath(`/mi/${token}`);
+  redirect(`/mi/${token}`);
+}
