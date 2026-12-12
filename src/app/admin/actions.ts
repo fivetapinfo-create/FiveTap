@@ -406,10 +406,10 @@ export async function recordPayment(f: FormData) {
     }
     // First payment turns a trial into a paying customer; extra days given are no longer needed.
     await db().from("businesses").update({ status: "active" }).eq("id", id).eq("status", "trial");
-    await db().from("businesses").update({ grace_until: null }).eq("id", id);
+    await db().from("businesses").update({ grace_until: null, payment_hold: false }).eq("id", id);
     await audit("payment.recorded", { businessId: id, entity: "payment", entityId: ins.data.id, details: { amount, kind, method, method_label: custom || null, reference: opt(f, "reference", 120) } });
 
-    const reactivated = wasPaused && !(await billingOf({ ...before, grace_until: null })).blocked;
+    const reactivated = wasPaused && !(await billingOf({ ...before, grace_until: null, payment_hold: false })).blocked;
     const receipt = await issueReceipt(ins.data.id);
     receiptNumber = receipt.number;
     const send = str(f, "send", 3) === "1";

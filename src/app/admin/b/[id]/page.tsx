@@ -9,10 +9,11 @@ import { LinksHub } from "@/components/LinksHub";
 import { NoticeComposer } from "@/components/NoticeComposer";
 import { noticeTemplates, noticesFor } from "@/lib/notices";
 import { sendNoticeAction } from "./avisos";
+import { setPaymentHold } from "./pausa";
 import { linkGroups } from "@/lib/links";
 import { MessageActions } from "@/components/MessageActions";
 import { SubmitButton } from "@/components/SubmitButton";
-import { BILLING_LABEL, addDays, billingState, human, planLabel } from "@/lib/agenda";
+import { BILLING_LABEL, addDays, billingState, human, planLabel, todayPanama } from "@/lib/agenda";
 import { businessDetail, contactsFor, markRead, reportData, reviewSnapshots } from "@/lib/data";
 import { placesReady } from "@/lib/places";
 import { PIECE_LABEL, nextStep, pieceState } from "@/lib/pieces";
@@ -144,6 +145,40 @@ export default async function BusinessPage({ params, searchParams }: Props) {
           </div>
         </div>
       </div>
+
+      {/* Unpaid charge: pause right now (instead of waiting for the grace days), reactivates on payment. */}
+      {(b.payment_hold || (billing.charge && billing.charge.due <= todayPanama() && b.status !== "canceled" && b.status !== "paused")) && (
+        <section className="panel" id="cobro">
+          <div className="panel-head">
+            <h2>Pago pendiente · {usd(Number(billing.charge?.amount ?? b.monthly_fee))}</h2>
+            <span className={`pill bill-${billing.kind}`}>{b.payment_hold ? "Pausado por falta de pago" : BILLING_LABEL[billing.kind]}</span>
+          </div>
+          {sp.ok === "pausa" && <p className="alert alert-ok" style={{ margin: "0 16px" }}>Listo: sus placas y su app quedaron pausadas. Al registrar su pago se reactivan solas.</p>}
+          {sp.ok === "sin-pausa" && <p className="alert alert-ok" style={{ margin: "0 16px" }}>Pausa quitada: sus placas y su app funcionan otra vez.</p>}
+          <div className="msg">
+            {b.payment_hold ? (
+              <>
+                <p>Sus placas y su app <b>están pausadas</b> por el pago del {billing.charge ? human(billing.charge.due) : "mes"}. Cuando pague, toca <a className="link-u" href="#pagos">Registrar pago</a> y <b>se reactivan solas</b> en ese momento.</p>
+                <form action={setPaymentHold}>
+                  <input type="hidden" name="business_id" value={b.id} />
+                  <input type="hidden" name="on" value="0" />
+                  <button className="btn btn-ghost btn-sm" type="submit">Quitar la pausa sin registrar pago</button>
+                </form>
+              </>
+            ) : (
+              <>
+                <p>Venció el {billing.charge ? human(billing.charge.due) : ""}. {billing.suspendsOn ? <>Si no paga, se pausa solo el <b>{human(billing.suspendsOn)}</b> (días de gracia de tus términos).</> : null} Si prefieres pausarlo ya, sus placas y su app se cierran ahora y <b>se reactivan solas al registrar su pago</b>.</p>
+                <form action={setPaymentHold} className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+                  <input type="hidden" name="business_id" value={b.id} />
+                  <input type="hidden" name="on" value="1" />
+                  <label className="check"><input type="checkbox" name="confirm" value="1" /> <span>Sí, pausar {b.name} ahora por falta de pago</span></label>
+                  <button className="btn btn-danger btn-sm" type="submit">Pausar ya</button>
+                </form>
+              </>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Notices to the business's app: payment reminders with its own name and amount, or a free message. */}
       <section className="panel" id="aviso">

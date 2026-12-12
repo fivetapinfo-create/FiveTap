@@ -1,6 +1,8 @@
 export type BusinessStatus = "trial" | "active" | "paused" | "canceled";
 
 export type Business = {
+  /** Paused right away for the unpaid charge; registering the payment clears it. */
+  payment_hold?: boolean;
   /** Automatic WhatsApp payment reminders (on unless the owner or the founder turns them off). */
   auto_whatsapp?: boolean;
   /** Optional modules (orders, reservations); a missing key means the plan decides. */

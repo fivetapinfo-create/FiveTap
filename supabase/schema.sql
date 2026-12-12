@@ -961,3 +961,7 @@ create table if not exists owner_notices (
 );
 create index if not exists owner_notices_biz_idx on owner_notices (business_id, created_at desc);
 alter table owner_notices enable row level security;
+
+-- Paused right away for an unpaid charge (the founder's "Pausar ya"), instead of waiting for
+-- the 5 grace days. Registering the payment clears it and everything works again at once.
+alter table businesses add column if not exists payment_hold boolean not null default false;

@@ -84,7 +84,7 @@ export function calendarToken() {
   return createHash("sha256").update(`fivetap-agenda:${process.env.ADMIN_PASSWORD ?? ""}`).digest("hex").slice(0, 32);
 }
 
-type BizRow = Pick<Business, "id" | "name" | "status" | "mode" | "monthly_fee" | "trial_ends_at" | "manager_name" | "manager_phone" | "billing_name" | "billing_phone" | "cancel_requested_at" | "cancel_reason" | "created_at" | "grace_until" | "plan_key" | "google_place_id">;
+type BizRow = Pick<Business, "id" | "name" | "status" | "mode" | "monthly_fee" | "trial_ends_at" | "manager_name" | "manager_phone" | "billing_name" | "billing_phone" | "cancel_requested_at" | "cancel_reason" | "created_at" | "grace_until" | "payment_hold" | "plan_key" | "google_place_id">;
 type PayRow = Pick<Payment, "business_id" | "kind" | "method" | "paid_at" | "amount">;
 
 /** Who gets payment reminders: the payer if set, otherwise the manager. */
@@ -171,7 +171,7 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T
  * registering a payment reactivates everything at once. Nothing is stored or deleted.
  */
 export function billingState(
-  b: Pick<Business, "status" | "mode" | "monthly_fee" | "trial_ends_at" | "created_at" | "grace_until">,
+  b: Pick<Business, "status" | "mode" | "monthly_fee" | "trial_ends_at" | "created_at" | "grace_until" | "payment_hold">,
   pays: Pick<Payment, "kind" | "method" | "paid_at" | "amount">[],
   today = todayPanama(),
 ): Billing {
@@ -189,6 +189,9 @@ export function billingState(
   }
   if (!charge) return { kind: "none", charge, daysLate: 0, suspendsOn: null, blocked: false };
   const daysLate = daysBetween(charge.due, today);
+  // "Pausar ya": the founder paused it for this unpaid charge (due today or before). Paying
+  // moves the charge to the next month and clears the hold, so it reactivates by itself.
+  if (b.payment_hold && daysLate >= 0) return { kind: "suspended", charge, daysLate, suspendsOn: today, blocked: true };
   const graceEnd = addDays(charge.due, GRACE_DAYS);
   const lastDay = b.grace_until && b.grace_until > graceEnd ? b.grace_until : graceEnd;
   const suspendsOn = addDays(lastDay, 1);
@@ -219,7 +222,7 @@ type BillingRow = { business: BizRow & Pick<Business, "grace_until" | "owner_tok
 /** Every venue with its payment status and active plaques, for the panel and the daily job. */
 export async function billingAll(today = todayPanama()): Promise<BillingRow[]> {
   const [bizRes, payRes, tagRes] = await Promise.all([
-    db().from("businesses").select("id, name, status, mode, monthly_fee, trial_ends_at, manager_name, manager_phone, billing_name, billing_phone, cancel_requested_at, cancel_reason, created_at, grace_until, plan_key, owner_token, google_place_id").order("name"),
+    db().from("businesses").select("id, name, status, mode, monthly_fee, trial_ends_at, manager_name, manager_phone, billing_name, billing_phone, cancel_requested_at, cancel_reason, created_at, grace_until, payment_hold, plan_key, owner_token, google_place_id").order("name"),
     db().from("payments").select("business_id, kind, method, paid_at, amount").order("paid_at"),
     db().from("tags").select("business_id").eq("active", true),
   ]);
@@ -238,7 +241,7 @@ export async function billingAll(today = todayPanama()): Promise<BillingRow[]> {
 export async function agenda(from: string, to: string): Promise<Task[]> {
   const plans = await getPlans();
   const [bizRes, payRes, conRes, unreadRes, signupRes, webRes, tagRes, agrRes] = await Promise.all([
-    db().from("businesses").select("id, name, status, mode, monthly_fee, trial_ends_at, manager_name, manager_phone, billing_name, billing_phone, cancel_requested_at, cancel_reason, created_at, grace_until, plan_key, google_place_id"),
+    db().from("businesses").select("id, name, status, mode, monthly_fee, trial_ends_at, manager_name, manager_phone, billing_name, billing_phone, cancel_requested_at, cancel_reason, created_at, grace_until, payment_hold, plan_key, google_place_id"),
     db().from("payments").select("business_id, kind, method, paid_at, amount").order("paid_at"),
     db().from("contracts").select("venue_name, start_date"),
     db().from("feedback").select("id", { count: "exact", head: true }).is("read_at", null),

@@ -74,10 +74,10 @@ export async function confirmClaim(claimId: string, kind: "monthly" | "annual" =
   }
   await db().from("payment_claims").update({ payment_id: ins.data.id }).eq("id", claim.id);
   await db().from("businesses").update({ status: "active" }).eq("id", b.id).eq("status", "trial");
-  await db().from("businesses").update({ grace_until: null }).eq("id", b.id);
+  await db().from("businesses").update({ grace_until: null, payment_hold: false }).eq("id", b.id);
   await audit("payment.recorded", { businessId: b.id, entity: "payment", entityId: ins.data.id, details: { amount: claim.amount, kind, method: claim.method, reference: claim.reference, from_claim: claim.id } });
   const receipt = await issueReceipt(ins.data.id);
-  const reactivated = wasPaused && !(await billingOf({ ...b, grace_until: null })).blocked;
+  const reactivated = wasPaused && !(await billingOf({ ...b, grace_until: null, payment_hold: false })).blocked;
   await sendPush({ role: "owner", businessId: b.id }, {
     title: reactivated ? `¡Listo, ${b.name}! Tus placas ya funcionan` : `Pago confirmado · ${b.name}`,
     body: `Confirmamos tu pago de $${claim.amount}. Tu recibo ${receipt.number} está listo para guardar.`,
